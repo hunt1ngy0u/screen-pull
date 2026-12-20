@@ -1,0 +1,441 @@
+/* Follows "ChatGPT — Style Reference" (graphite ink on warm paper) and the
+   ChatGPT screenshot: white header without a rule, black pill primary button,
+   white hairline pill secondary button. Fully achromatic, no shadows,
+   elevation via 1px hairline, system font, 10px radius. */
+:root {
+  --color-sidebar-mist: #f9f9f9;
+  --color-pure-white: #ffffff;
+  --color-graphite-ink: #0d0d0d;
+  --color-ink-hover: #2b2b2b;
+  --color-mid-ash: #5d5d5d;
+  --color-hollow: #8f8f8f;
+  --color-hairline: #0000001a;
+  --color-hairline-strong: #00000026;
+  --color-hover-veil: #0000000d;
+  --color-edge-gray: #e6e6e6;
+
+  color-scheme: light;
+  --font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius: 10px;
+  --ease: 120ms ease;
+}
+
+/* Dark theme: the same achromatic tokens, inverted. Token names stay semantic
+   (pure-white = canvas, graphite-ink = text), so components need no overrides. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-sidebar-mist: #171717;
+  --color-pure-white: #212121;
+  --color-graphite-ink: #ececec;
+  --color-ink-hover: #ffffff;
+  --color-mid-ash: #b4b4b4;
+  --color-hollow: #8f8f8f;
+  --color-hairline: #ffffff1a;
+  --color-hairline-strong: #ffffff33;
+  --color-hover-veil: #ffffff14;
+  --color-edge-gray: #3a3a3a;
+}
+/* Switch thumb: needs contrast against the dark track in both states. */
+:root[data-theme="dark"] .track::after { background: var(--color-mid-ash); }
+:root[data-theme="dark"] .switch input:checked + .track::after { background: var(--color-pure-white); }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; }
+
+body {
+  width: 380px;
+  height: 560px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-pure-white);
+  color: var(--color-graphite-ink);
+  font: 400 14px/1.43 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Header ---------- */
+.bar {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--color-pure-white);
+}
+.brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.logo { flex: none; display: block; }
+.bar-end { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.title { font-size: 16px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.site {
+  min-width: 0;
+  color: var(--color-mid-ash);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Buttons ---------- */
+button { font-family: inherit; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease);
+}
+.btn svg { flex: none; }
+.btn:focus-visible { outline: 2px solid var(--color-graphite-ink); outline-offset: 2px; }
+.btn:disabled { cursor: default; }
+
+.btn-primary {
+  color: var(--color-pure-white);
+  background: var(--color-graphite-ink);
+  border-color: var(--color-graphite-ink);
+}
+.btn-primary:hover:not(:disabled) { background: var(--color-ink-hover); border-color: var(--color-ink-hover); }
+.btn-primary:disabled {
+  color: var(--color-hollow);
+  background: var(--color-edge-gray);
+  border-color: var(--color-edge-gray);
+}
+
+.btn-secondary {
+  color: var(--color-graphite-ink);
+  background: var(--color-pure-white);
+  border-color: var(--color-hairline-strong);
+}
+.btn-secondary:hover:not(:disabled) { background: var(--color-hover-veil); }
+.btn-secondary:disabled { color: var(--color-hollow); border-color: var(--color-hairline); }
+
+.btn-ghost {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--color-graphite-ink);
+  background: transparent;
+  border-radius: var(--radius);
+}
+.btn-ghost:hover:not(:disabled) { background: var(--color-hover-veil); }
+.btn-ghost:disabled { color: var(--color-hollow); }
+
+/* Round action button (icon only), same height as .btn. */
+.btn-round { flex: none; width: 36px; padding: 0; }
+
+/* Compact icon button: transparent, 10px radius, 16px icon, hover veil. */
+.btn-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--color-graphite-ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color var(--ease), color var(--ease);
+}
+.btn-icon:hover:not(:disabled) { background: var(--color-hover-veil); }
+.btn-icon:focus-visible { outline: 2px solid var(--color-graphite-ink); outline-offset: 2px; }
+.btn-icon:disabled { color: var(--color-hollow); cursor: default; }
+
+/* ---------- Controls ---------- */
+.controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px 14px;
+}
+.btn-scan { flex: 1; min-width: 0; }
+
+.switch {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.track {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 20px;
+  background: var(--color-edge-gray);
+  border: 1px solid var(--color-hairline);
+  border-radius: 9999px;
+  transition: background-color var(--ease), border-color var(--ease);
+}
+.track::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  background: var(--color-pure-white);
+  border-radius: 50%;
+  transition: transform var(--ease);
+}
+.switch input:checked + .track { background: var(--color-graphite-ink); border-color: var(--color-graphite-ink); }
+.switch input:checked + .track::after { transform: translateX(12px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--color-graphite-ink); outline-offset: 2px; }
+.switch:has(input:disabled) { opacity: 0.5; cursor: default; }
+
+/* ---------- Settings menu ---------- */
+.menu {
+  position: absolute;
+  top: 46px;
+  right: 12px;
+  z-index: 10;
+  width: 224px;
+  padding: 6px;
+  background: var(--color-pure-white);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius);
+}
+.menu-row {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+}
+.menu-row:hover:not(:has(input:disabled)) { background: var(--color-hover-veil); }
+
+/* ---------- Status & progress ---------- */
+.toolbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px 8px;
+  border-top: 1px solid var(--color-hairline);
+}
+.status { flex: 1; min-width: 0; color: var(--color-mid-ash); }
+
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 2px;
+  overflow: hidden;
+  background: var(--color-edge-gray);
+}
+#progress-fill {
+  height: 100%;
+  width: 0;
+  background: var(--color-graphite-ink);
+  transition: width 120ms linear;
+}
+.progress.indeterminate #progress-fill {
+  width: 35%;
+  animation: slide 1.1s ease-in-out infinite;
+}
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+/* ---------- Grid ---------- */
+.grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Important: without this, `auto` rows collapse to 0 px inside a fixed-height
+     container (cards are overflow:hidden), and thumbnails shrink to a line. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 12px 8px;
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--color-hairline);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-hairline-strong) transparent;
+}
+.toolbar:not([hidden]) + .grid { border-top: 0; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.card:focus-visible { outline: 2px solid var(--color-graphite-ink); outline-offset: 2px; }
+
+.thumb {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--color-sidebar-mist);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius);
+  transition: border-color var(--ease);
+}
+.card:hover .thumb { border-color: var(--color-hairline-strong); }
+.card[aria-pressed="true"] .thumb { outline: 2px solid var(--color-graphite-ink); outline-offset: -1px; }
+
+.thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: top;
+  transition: opacity var(--ease);
+}
+.card.loading .thumb img { opacity: 0; }
+.card[aria-pressed="false"] .thumb img { opacity: 0.4; }
+
+.card.loading .thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--color-hover-veil), transparent);
+  transform: translateX(-100%);
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+.card.broken .thumb img { display: none; }
+.card.broken .thumb::after {
+  content: "No preview";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  color: var(--color-mid-ash);
+  font-size: 12px;
+  text-align: center;
+}
+
+.tick {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: var(--color-pure-white);
+  background: var(--color-graphite-ink);
+  border: 1px solid var(--color-graphite-ink);
+  border-radius: 0; /* square badge per design.md */
+}
+.card[aria-pressed="false"] .tick { background: var(--color-pure-white); border-color: var(--color-hairline-strong); }
+.card[aria-pressed="false"] .tick svg { visibility: hidden; }
+
+.meta {
+  padding: 0 2px;
+  color: var(--color-mid-ash);
+  font-size: 12px;
+  line-height: 1.43;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Empty state ---------- */
+.empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px 24px;
+  text-align: center;
+}
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+  color: var(--color-graphite-ink);
+  background: var(--color-sidebar-mist);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius);
+}
+.empty h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.33;
+  text-wrap: balance;
+}
+.empty p {
+  max-width: 280px;
+  margin: 0;
+  color: var(--color-mid-ash);
+  text-wrap: pretty;
+}
+
+/* ---------- Footer ---------- */
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 64px;
+  padding: 0 16px;
+  background: var(--color-sidebar-mist);
+  border-top: 1px solid var(--color-hairline);
+}
+.count {
+  min-width: 0;
+  color: var(--color-mid-ash);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn-download { flex: none; min-width: 112px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .progress.indeterminate #progress-fill { width: 100%; opacity: 0.35; }
+}

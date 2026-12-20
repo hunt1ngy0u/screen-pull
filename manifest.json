@@ -1,0 +1,30 @@
+{
+    "manifest_version": 3,
+    "name": "Screen Pull",
+    "version": "0.1.0",
+    "description": "Grab screen image URLs from the active page and download them as a ZIP.",
+    "minimum_chrome_version": "116",
+    "permissions": [
+        "activeTab",
+        "scripting",
+        "downloads",
+        "offscreen",
+        "storage"
+    ],
+    "host_permissions": ["https://*/*"],
+    "background": { "service_worker": "background.js" },
+    "icons": {
+        "16": "icons/icon-16.png",
+        "32": "icons/icon-32.png",
+        "48": "icons/icon-48.png",
+        "128": "icons/icon-128.png"
+    },
+    "action": {
+        "default_popup": "popup.html",
+        "default_title": "Screen Pull",
+        "default_icon": {
+            "16": "icons/icon-16.png",
+            "32": "icons/icon-32.png"
+        }
+    }
+}
