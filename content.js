@@ -246,13 +246,14 @@
         sendResponse({ ok: true });
         break;
       case "RESET":
-        // Stop any running scan, wait until it has fully stopped (it restores the
-        // scroll position first), then drop every collected item.
+        // Hard reset: stop any running scan, wait until it has fully stopped, drop every
+        // collected item, and return the page to the top so the next scan starts from the beginning.
         state.cancel = true;
         (async () => {
           while (state.scanning) await sleep(50);
           state.items.clear();
           state.cancel = false;
+          findScroller().scrollTo({ top: 0, behavior: "instant" });
           sendResponse({ ok: true });
         })();
         return true; // async response

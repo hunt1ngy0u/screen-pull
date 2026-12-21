@@ -4,10 +4,12 @@
 
 // All job updates go through a single queue so they never overwrite each other.
 let queue = Promise.resolve();
-function updateJob(fn) {
+function updateJob(fn, { create = false } = {}) {
   queue = queue
     .then(async () => {
       const { job } = await chrome.storage.session.get("job");
+      // No job (never started, or hard-reset): late messages must not recreate one.
+      if (!job && !create) return undefined;
       const next = fn(job ?? {}) ?? job;
       await chrome.storage.session.set({ job: next });
       return next;
@@ -80,7 +82,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           dl: {},
           finished: false,
           startedAt: Date.now(),
-        }));
+        }), { create: true });
         try {
           await ensureOffscreen();
           await toOffscreen({
@@ -102,14 +104,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
 
       case "CLEAR_JOB": {
-        // Drop the stored job (reset). A running job is never cleared.
+        // Hard reset: stop a running download, cancel unfinished ZIP saves, drop the job.
+        const { job } = await chrome.storage.session.get("job");
+        if (job?.status === "running") await toOffscreen({ type: "CANCEL" }).catch(() => {});
+        for (const id of Object.keys(job?.dl ?? {})) chrome.downloads.cancel(Number(id)).catch(() => {});
+        // Remove the job first, so any message still in flight finds nothing to update.
         queue = queue
-          .then(async () => {
-            const { job } = await chrome.storage.session.get("job");
-            if (job && job.status !== "running") await chrome.storage.session.remove("job");
-          })
+          .then(() => chrome.storage.session.remove("job"))
           .catch((e) => console.error("[bg] clearJob", e));
         await queue;
+        await closeOffscreen(); // also frees every blob URL it created
         sendResponse({ ok: true });
         return;
       }
@@ -133,7 +137,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       case "ZIP_READY": {
         // updateJob is called first (no await before it) so the order
         // relative to the DONE message stays correct.
-        await updateJob((j) => (j.id === msg.jobId ? { ...j, zips: j.zips + 1 } : j));
+        const cur = await updateJob((j) => (j.id === msg.jobId ? { ...j, zips: j.zips + 1 } : j));
+        if (cur?.id !== msg.jobId) return; // the job was reset or replaced: skip this ZIP
         try {
           const downloadId = await chrome.downloads.download({
             url: msg.url,

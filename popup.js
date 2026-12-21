@@ -208,18 +208,18 @@ function setMenu(open, { focus = false } = {}) {
 }
 
 async function onReset() {
-  if (state.job?.status === "running" || state.resetting) return;
+  if (state.resetting) return;
   state.resetting = true;
   render();
-  try {
-    // Stops a running scan and clears the results held by the page.
-    if (state.supported) await sendToPage("RESET");
-  } catch {
-    /* the content script is gone; nothing left to clear on the page */
-  }
+  // Hard reset, both sides at once: the page stops scanning, clears its results, and
+  // scrolls to the top; the background stops any download and drops the job.
+  // allSettled: a missing content script or service worker must not block the reset.
+  await Promise.allSettled([
+    state.supported ? sendToPage("RESET") : null,
+    chrome.runtime.sendMessage({ target: "background", type: "CLEAR_JOB" }),
+  ]);
   await syncChain; // let any in-flight sync finish before clearing
   clearItems();
-  chrome.runtime.sendMessage({ target: "background", type: "CLEAR_JOB" }).catch(() => {});
   state.job = null;
   state.jobDismissed = true;
   state.scanning = false;
@@ -384,7 +384,7 @@ function render() {
   els.scan.disabled = !state.supported || running || state.resetting;
   els.autoscroll.disabled = state.scanning;
   els.reset.disabled =
-    running || state.resetting || !(total || state.scanning || state.scanned || showJob);
+    state.resetting || !(total || state.scanning || state.scanned || showJob);
 
   // Download button: primary when ready, secondary ("Cancel") while running
   els.download.textContent = running ? "Cancel" : "Download ZIP";

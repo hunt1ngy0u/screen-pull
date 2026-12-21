@@ -1,8 +1,8 @@
-# Screen Grabber: Specification
+# Screen Pull: Specification
 
 Chrome (Manifest V3) extension for personal use. Grabs screen image URLs from the active page on mobbin.com and pixlpin.com, then downloads them as ZIP files.
 
-Status: MVP v0.1.0. The code lives in this repo; this document is the reference for expected behavior.
+Status: MVP (version in `manifest.json`). The code lives in this repo; this document is the reference for expected behavior.
 
 ## 1. Goals and non-goals
 
@@ -42,7 +42,7 @@ A single user (the extension owner) collecting UI design references. Main scenar
 | FR-9 | Cancel | The "Cancel" button stops fetching; status becomes "Download cancelled" |
 | FR-10 | Failure report | Failed images are logged in `_failed.txt` inside the last ZIP (`url<TAB>reason`) |
 | FR-11 | Preferences | The auto-scroll and dark mode choices persist between sessions and never overwrite each other |
-| FR-13 | Reset | The reset button stops a running scan, clears the collected items (in both the popup and the page), clears the grid, selection, error, and any finished download status, and returns the popup to its empty state. It sits next to "Scan page". It is disabled while a download is running and while there is nothing to reset. Preferences are kept |
+| FR-13 | Reset | The reset button stops a running scan, clears the collected items (in both the popup and the page), clears the grid, selection, error, and any finished download status, and returns the popup to its empty state. It is a hard reset: it also cancels a running download and returns the page to the top, so the next scan starts from the beginning. It sits next to "Scan page" and is disabled only while there is nothing to reset. Preferences are kept |
 | FR-14 | Settings menu | A hamburger button in the header opens a menu with two switches: Auto-scroll and Dark mode. The menu closes on outside click or Escape (focus returns to the button). Auto-scroll is disabled while a scan runs |
 | FR-15 | Dark mode | Switching applies immediately, with no page reload and no flash of the wrong theme on the next open. With no saved choice, the system color scheme is followed |
 
@@ -97,7 +97,7 @@ A single user (the extension owner) collecting UI design references. Main scenar
 9. After each batch, offscreen builds the ZIP and blob URL and sends `ZIP_READY`.
 10. The service worker calls `chrome.downloads.download`. When the download ends, it sends `REVOKE` so the blob URL is released.
 11. After all batches are processed, offscreen sends `DONE`. The job becomes `done` when `finished` is set and every ZIP is saved (`saved >= zips`); the offscreen document is then closed.
-12. Reset: the popup sends `RESET` to the content script (which stops any running scan, waits until it has stopped, then clears its items), waits for any in-flight grid sync, clears its own state and grid, and sends `CLEAR_JOB` to the service worker (which removes a finished job from `storage.session`; a running job is never removed).
+12. Reset: the popup sends `RESET` to the content script (which stops any running scan, waits until it has stopped, clears its items, and scrolls the page to the top) and `CLEAR_JOB` to the service worker (which cancels a running download, then removes the job from `storage.session` and closes the offscreen document), both at once. It then waits for any in-flight grid sync and clears its own state and grid.
 
 ## 7. Message protocol
 
@@ -112,7 +112,7 @@ Every message carries a `target` (`content`, `popup`, `background`, `offscreen`)
 | content → popup | `SCAN_PROGRESS` | `{ count, scanning }` | none (may fail if the popup is closed) |
 | popup → background | `START_DOWNLOAD` | `{ items[{url,alt}], site, batchSize }` | `{ ok }` or `{ error }` |
 | popup → background | `CANCEL_DOWNLOAD` | none | `{ ok }` |
-| popup → background | `CLEAR_JOB` | none | `{ ok }` |
+| popup → background | `CLEAR_JOB` | none | `{ ok }` (cancels a running job, cancels unfinished ZIP saves, removes the job, closes the offscreen document) |
 | background → offscreen | `START` | `{ job: { id, items, site, batchSize, concurrency } }` | `{ ok }` |
 | background → offscreen | `CANCEL` | none | `{ ok }` |
 | background → offscreen | `REVOKE` | `{ url }` | none |
@@ -139,7 +139,7 @@ Dedupe key: full URL without the hash. If the same URL is found again, the large
   finished,    // offscreen has sent DONE
   startedAt, finishedAt?, error? }
 ```
-One active job at a time. All changes go through the `updateJob` queue (and `CLEAR_JOB`, which uses the same queue).
+One active job at a time. All changes go through the `updateJob` queue (and `CLEAR_JOB`, which uses the same queue). `updateJob` never creates a missing job (only `START_DOWNLOAD` may), so late offscreen messages cannot bring back a reset job.
 
 **Preferences** (`chrome.storage.local`, key `prefs`): `{ autoScroll?: boolean, darkMode?: boolean }`. Each setting is saved by merging into the existing object. `darkMode` unset means "follow the system". The resolved theme is also cached in the popup's `localStorage` (`theme`) only so `theme.js` can apply it before first paint.
 
@@ -170,7 +170,7 @@ One active job at a time. All changes go through the `updateJob` queue (and `CLE
 | Service worker killed by Chrome | State is safe in `storage.session`; woken by a message or download event |
 | Offscreen crash, job stuck at `running` | The "Cancel" button resets the job, after which Reset can clear it |
 | Reset during a scan | The scan stops, the scroll position is restored, and no items remain |
-| Reset during a download | Not possible: the reset button is disabled until the job ends or is cancelled |
+| Reset during a download | The download is cancelled and the job removed; late offscreen messages are ignored |
 | Extension reloaded while the page is open | The old content script is invalid; reload the tab |
 
 ## 11. UI specification
@@ -207,7 +207,7 @@ Follows `design.md` ("graphite ink on warm paper").
 ## 13. File structure
 
 ```
-screen-grabber/
+screen-pull/
 ├── manifest.json
 ├── background.js      service worker
 ├── content.js         scan DOM + auto-scroll + ADAPTERS
@@ -220,6 +220,7 @@ screen-grabber/
 ├── icons/             duck logo: icon-16/32/48/128.png
 ├── lib/fflate.umd.js  ZIP library (vendored)
 ├── README.md
+├── CHANGELOG.md
 ├── design.md          UI reference
 ├── spec.md
 └── CLAUDE.md
@@ -239,7 +240,7 @@ screen-grabber/
 10. Open `chrome://extensions`, then the popup; "Can't scan this page" appears, with no errors in the console.
 11. Click the reset button after a scan; the grid, selection, and count clear, the empty state returns, and "Scan page" works again. Click it during a scan; the scan stops, the scroll position is restored, and the grid is empty.
 12. Open the hamburger menu; it shows Auto-scroll and Dark mode. Click outside or press Escape; it closes. Toggle Dark mode; the popup switches at once, and after closing and reopening it is still dark with no light flash. Toggle Auto-scroll, reload the extension, and confirm both choices were kept.
-13. Finish a download, click reset, close and reopen the popup; the old "Done" message does not come back. While a download runs, the reset button is disabled.
+13. Finish a download, click reset, close and reopen the popup; the old "Done" message does not come back. Start a download and click reset in the middle; the download stops, the button returns to "Download ZIP", and no new ZIP appears.
 
 ## 15. Risks and limitations
 
