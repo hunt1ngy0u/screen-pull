@@ -26,7 +26,7 @@ Check syntax before finishing: `for f in *.js; do node --check $f; done`. Every 
 - The `ZIP_READY` handler calls `updateJob` as its first step, before any `await`, so the order relative to `DONE` is preserved.
 - Per-site selectors live only in `ADAPTERS` in `content.js`.
 - Write page-derived strings (URLs, `alt`) to the DOM through `textContent` or element properties. `innerHTML` is only for static constants.
-- Only fetch `https:` URLs.
+- Only fetch `https:` URLs. The one exception is in-page `blob:` images on adapters with `allowBlob` (MangaDex): the content script reads them (`READ_BLOB`), and only `blob:` URLs of the page's own origin are accepted.
 - UI text and comments are in English, sentence case; identifiers are in English.
 
 ## UI style
@@ -51,6 +51,7 @@ The popup follows the tokens in `design.md`. Use the `--color-*` variables in `p
 - `chrome.downloads` is only available in the service worker, not in offscreen.
 - `fetch` from offscreen is CORS-free thanks to `host_permissions`. A 403 usually comes from a `Referer` check or an expired signed URL.
 - Unloaded `<img>` elements are scanned through `data-src`; small blur placeholders (natural width < 50 px) are not treated as final images.
+- MangaDex reader pages are `blob:` images that only the page can open, so bytes travel content script → background → offscreen as base64. The tab must stay open during the download. Popup previews for those items are `data:` thumbnails made in the page, and `GET_STATE` takes `after` so they are sent once.
 - On Next.js pages, `/_next/image?url=…` is unwrapped to the original URL in `toAbsolute`.
 - Reset (`RESET` to the content script) waits for a running scan to fully stop before clearing items and scrolling to the top, so late `collect()` calls cannot repopulate the list. The popup ignores `SCAN_PROGRESS` while `state.scanned` is false for the same reason.
 - Hard reset (`CLEAR_JOB`) cancels a running download. `updateJob` never recreates a missing job, and `ZIP_READY` ignores a `jobId` that is no longer current, so late offscreen messages after a reset are harmless.
@@ -194,4 +195,4 @@ On `main`, use `git revert <sha>`. `reset --hard` and force push to `main` are n
 
 ## Scope
 
-Personal reference only, from an account that is already logged in. New features stay inside that scope: grabbing content the user can already see, with no collaboration, publishing, or access bypass.
+Personal reference or offline reading only, of content the user can already see in their browser (logged in, where the site needs it). New features stay inside that scope: no collaboration, no publishing or redistribution, no access bypass.

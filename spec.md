@@ -1,6 +1,6 @@
 # Screen Pull: Specification
 
-Chrome (Manifest V3) extension for personal use. Grabs screen image URLs from the active page on mobbin.com and pixlpin.com, then downloads them as ZIP files.
+Chrome (Manifest V3) extension for personal use. Grabs screen image URLs from the active page on mobbin.com, pixlpin.com, and mangadex.org, then downloads them as ZIP files.
 
 Status: MVP (version in `manifest.json`). The code lives in this repo; this document is the reference for expected behavior.
 
@@ -20,7 +20,7 @@ Status: MVP (version in `manifest.json`). The code lives in this repo; this docu
 - Storing or syncing image collections to the cloud.
 - Capturing images that exist only in a `<canvas>` or inline SVG.
 
-**Copyright note.** UI screens are copyrighted work and both sites' ToS generally forbid scraping. Downloads are for personal reference only and are not redistributed.
+**Copyright note.** UI screens are copyrighted work and both sites' ToS generally forbid scraping. Manga pages on MangaDex belong to their authors and scanlation groups. Downloads are for personal reference or offline reading only and are not redistributed.
 
 ## 2. Persona and scenario
 
@@ -79,7 +79,7 @@ A single user (the extension owner) collecting UI design references. Main scenar
 
 | Component | Responsibility | Must not |
 |-----------|----------------|----------|
-| Content script (`content.js`) | Read the DOM, auto-scroll, keep results in page memory, send progress | Fetch image files |
+| Content script (`content.js`) | Read the DOM, auto-scroll, keep results in page memory, send progress | Fetch image files over the network (the one exception: it reads in-page `blob:` images when asked, via `READ_BLOB`) |
 | Popup (`popup.html/css/js`, `theme.js`) | UI, start scans and downloads, reset, show status | Hold long-running work (the popup closes when it loses focus) |
 | Service worker (`background.js`) | Start/cancel jobs, store job status, trigger `chrome.downloads`, manage the offscreen document, clear finished jobs | Keep state in global variables; create blob URLs |
 | Offscreen document (`offscreen.js`) | Fetch images, retry, build ZIPs and blob URLs | Call `chrome.downloads` (the API is unavailable there) |
@@ -105,17 +105,19 @@ Every message carries a `target` (`content`, `popup`, `background`, `offscreen`)
 
 | Direction | `type` | Payload | Response |
 |-----------|--------|---------|----------|
-| popup → content | `GET_STATE` | none | `{ scanning, count, items[] }` |
+| popup → content | `GET_STATE` | `{ after? }` (number of items the popup already has) | `{ scanning, count, items[] }` (only the items after that position) |
 | popup → content | `SCAN` | `{ options: { autoScroll } }` | `{ scanning, count }` |
 | popup → content | `CANCEL` | none | `{ ok }` |
 | popup → content | `RESET` | none | `{ ok }` (sent after any running scan has stopped and the items are cleared) |
 | content → popup | `SCAN_PROGRESS` | `{ count, scanning }` | none (may fail if the popup is closed) |
-| popup → background | `START_DOWNLOAD` | `{ items[{url,alt}], site, batchSize }` | `{ ok }` or `{ error }` |
+| popup → background | `START_DOWNLOAD` | `{ items[{url,alt,kind}], site, batchSize, tabId }` | `{ ok }` or `{ error }` |
 | popup → background | `CANCEL_DOWNLOAD` | none | `{ ok }` |
 | popup → background | `CLEAR_JOB` | none | `{ ok }` (cancels a running job, cancels unfinished ZIP saves, removes the job, closes the offscreen document) |
-| background → offscreen | `START` | `{ job: { id, items, site, batchSize, concurrency } }` | `{ ok }` |
+| background → offscreen | `START` | `{ job: { id, items, site, batchSize, tabId, concurrency } }` | `{ ok }` |
 | background → offscreen | `CANCEL` | none | `{ ok }` |
 | background → offscreen | `REVOKE` | `{ url }` | none |
+| offscreen → background | `READ_BLOB` | `{ tabId, url }` | `{ type, b64 }` or `{ error }` (the background relays it to the content script) |
+| background → content | `READ_BLOB` | `{ url }` | `{ type, b64 }` or `{ error }` (only `blob:` URLs of the page's own origin, only on adapters with `allowBlob`) |
 | offscreen → background | `PROGRESS` | `{ jobId, done, failed, total }` | none |
 | offscreen → background | `ZIP_READY` | `{ jobId, url, filename, count }` | none |
 | offscreen → background | `DONE` | `{ jobId, cancelled?, error? }` | none |
@@ -124,9 +126,9 @@ Every message carries a `target` (`content`, `popup`, `background`, `offscreen`)
 
 **Image item** (in content script memory)
 ```
-{ url: string, thumb?: string, w: number, h: number, alt: string, kind: "img" | "bg" }
+{ url: string, thumb?: string, w: number, h: number, alt: string, kind: "img" | "bg" | "blob" }
 ```
-`thumb` is a small version already loaded by the page, used only for the popup preview; downloads always use `url`.
+`thumb` is a small version already loaded by the page, used only for the popup preview; downloads always use `url`. For `blob` items `thumb` is a 240 px `data:` JPEG made in the page, because the popup cannot open the page's `blob:` URLs.
 Dedupe key: full URL without the hash. If the same URL is found again, the largest size is kept.
 
 **Job** (`chrome.storage.session`, key `job`)
@@ -147,11 +149,12 @@ One active job at a time. All changes go through the `updateJob` queue (and `CLE
 
 1. Sources: `<img>` (including the browser's choice from `<picture>`), `data-src`/`data-lazy-src`/`data-original`/`data-srcset` for images not yet loaded, and `background-image` on `div, figure, a, span, li, section`.
 2. For a loaded `<img>` with natural width ≥ 50 px, take the largest candidate from `srcset`; otherwise use `currentSrc`, then `src`.
-3. `https:` URLs only. `data:`, `blob:`, and `http:` are skipped.
+3. `https:` URLs only. `data:`, `blob:`, and `http:` are skipped, with one exception: on an adapter with `allowBlob`, `blob:` URLs of the page's own origin are accepted (kind `blob`) and read through the content script (`READ_BLOB`), because only the page can open them.
 4. URLs of the form `/_next/image?url=…` are unwrapped to the original URL (full resolution).
 5. The width that counts is the larger of the natural size and the rendered size. Below `MIN_WIDTH` (160 px) the image is skipped. This value sits above the size of icons, app logos, and avatars (usually ≤ 128 px) and below screen thumbnails; an adapter may override it via `minWidth`.
 6. Elements inside the adapter's `exclude` selector are skipped; if `scope` is set, only that area is scanned.
-7. File naming: `NNN-slug.ext`. `NNN` is sequential with at least 3 digits of padding; `slug` comes from `alt`, or the URL file name, at most 40 ASCII characters. The extension comes from `Content-Type`, falling back to the URL, finally `img`.
+7. Adapters may set `imgSelector` (scan only those `<img>` elements; background images are then skipped), `allowBlob`, `scope`, `exclude`, and `minWidth`. MangaDex uses `imgSelector: ".md--page img"` with `allowBlob`.
+8. File naming: `NNN-slug.ext`. Blob items are named `NNN-page.ext`, with the extension taken from the blob's type. `NNN` is sequential with at least 3 digits of padding; `slug` comes from `alt`, or the URL file name, at most 40 ASCII characters. The extension comes from `Content-Type`, falling back to the URL, finally `img`.
 
 ## 10. Error handling and edge cases
 
@@ -171,6 +174,7 @@ One active job at a time. All changes go through the `updateJob` queue (and `CLE
 | Offscreen crash, job stuck at `running` | The "Cancel" button resets the job, after which Reset can clear it |
 | Reset during a scan | The scan stops, the scroll position is restored, and no items remain |
 | Reset during a download | The download is cancelled and the job removed; late offscreen messages are ignored |
+| Tab closed or navigated away while a `blob:` download runs | The blob pages are gone; the remaining images are recorded as failed ("page not available") |
 | Extension reloaded while the page is open | The old content script is invalid; reload the tab |
 
 ## 11. UI specification
@@ -240,19 +244,21 @@ screen-pull/
 10. Open `chrome://extensions`, then the popup; "Can't scan this page" appears, with no errors in the console.
 11. Click the reset button after a scan; the grid, selection, and count clear, the empty state returns, and "Scan page" works again. Click it during a scan; the scan stops, the scroll position is restored, and the grid is empty.
 12. Open the hamburger menu; it shows Auto-scroll and Dark mode. Click outside or press Escape; it closes. Toggle Dark mode; the popup switches at once, and after closing and reopening it is still dark with no light flash. Toggle Auto-scroll, reload the extension, and confirm both choices were kept.
-13. Finish a download, click reset, close and reopen the popup; the old "Done" message does not come back. Start a download and click reset in the middle; the download stops, the button returns to "Download ZIP", and no new ZIP appears.
+13. On a MangaDex chapter in long strip mode: scan with auto-scroll; only the page images appear (no logo or avatar) with working previews; download; the ZIP holds `001-page.png`, `002-page.png`, … in reading order and the pages open correctly. Close the tab mid-download; the rest are listed in `_failed.txt`.
+14. Finish a download, click reset, close and reopen the popup; the old "Done" message does not come back. Start a download and click reset in the middle; the download stops, the button returns to "Download ZIP", and no new ZIP appears.
 
 ## 15. Risks and limitations
 
 - Site DOM structures change at any time; fixes go in `ADAPTERS` (`scope`, `exclude`).
 - CDNs that check the `Referer` header or use signed URLs may reject fetches from the extension. Planned mitigation: a `declarativeNetRequest` rule that sets `Referer`.
 - Images in `<canvas>` or inline SVG are not captured.
+- MangaDex single-page mode keeps only a few pages loaded, so scan in long strip mode. If the reader frees pages that scroll out of view, the scan can miss them (to be checked on a long chapter).
 - ToS and copyright violations are the user's risk; personal use only.
 
 ## 16. Open questions and roadmap
 
 - The Mobbin and Pixlpin image CDN hosts (to narrow `host_permissions`).
 - The exact `scope`/`exclude` selectors per site after inspecting the DOM.
-- File naming from the app/screen name when available in the DOM, instead of `alt`.
+- File naming from the app/screen name when available in the DOM, instead of `alt`; for MangaDex, the manga title and chapter number in the ZIP name.
 - UI options for ZIP batch size and parallel request count.
 - A `Referer` rule if proven necessary.

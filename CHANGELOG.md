@@ -6,6 +6,7 @@ Version number source: `manifest.json`.
 ## [Unreleased]
 
 ### Added
+- MangaDex support: open a chapter in long strip mode, scan, and download its pages in reading order as a ZIP (keep the tab open while it downloads).
 - Reset button next to Scan page that stops the scan, clears the results, and starts over.
 - Settings menu (hamburger button) with Auto-scroll and Dark mode switches.
 - Dark mode, following the system setting until you choose one.

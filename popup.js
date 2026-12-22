@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const KNOWN_HOSTS = ["mobbin.com", "pixlpin.com"];
+const KNOWN_HOSTS = ["mobbin.com", "pixlpin.com", "mangadex.org"];
 const SHOW_DONE_MS = 10 * 60 * 1000; // show the last download result for 10 minutes
 const LIVE_SYNC_MS = 600; // minimum delay between grid updates while scanning
 const CHECK_SVG =
@@ -148,7 +148,7 @@ function applySnapshot(s) {
 function sync() {
   lastSync = Date.now();
   syncChain = syncChain
-    .then(async () => applySnapshot(await sendToPage("GET_STATE")))
+    .then(async () => applySnapshot(await sendToPage("GET_STATE", { after: state.items.length })))
     .catch(() => {});
   return syncChain;
 }
@@ -237,7 +237,7 @@ async function onDownload() {
   }
   const chosen = state.items
     .filter((i) => state.selected.has(i.url))
-    .map(({ url, alt }) => ({ url, alt }));
+    .map(({ url, alt, kind }) => ({ url, alt, kind }));
   if (!chosen.length) return;
 
   state.error = "";
@@ -250,6 +250,7 @@ async function onDownload() {
     type: "START_DOWNLOAD",
     items: chosen,
     site: state.host,
+    tabId: state.tab.id, // blob: pages are read back from this tab
     batchSize: 50,
   });
   if (res?.error) {
@@ -335,7 +336,7 @@ function emptyCopy(total) {
   if (state.error || !state.supported) {
     return [
       "Can't scan this page",
-      state.error || "The extension only works on https pages. Open Mobbin or Pixlpin, then click the extension icon again.",
+      state.error || "The extension only works on https pages. Open Mobbin, Pixlpin, or a MangaDex chapter, then click the extension icon again.",
     ];
   }
   if (state.scanned && !total) {
@@ -346,7 +347,7 @@ function emptyCopy(total) {
   }
   return [
     "Grab screens from this page",
-    "Open a screen or flow list on Mobbin or Pixlpin, then click Scan page.",
+    "Open a screen or flow list on Mobbin or Pixlpin, or a chapter on MangaDex, then click Scan page.",
   ];
 }
 

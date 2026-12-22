@@ -10,6 +10,9 @@
   const ADAPTERS = {
     "mobbin.com": { scope: null, exclude: "nav, footer" },
     "pixlpin.com": { scope: null, exclude: "nav, footer" },
+    // The reader keeps every page as a blob: image inside `.md--page`. `allowBlob` lets the
+    // content script read those bytes itself (see READ_BLOB); `imgSelector` skips logos and avatars.
+    "mangadex.org": { scope: null, exclude: "nav, footer", imgSelector: ".md--page img", allowBlob: true },
   };
 
   const host = location.hostname.replace(/^www\./, "");
@@ -37,8 +40,12 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- URL normalization ----------
+  // blob: URLs only work inside the page that created them, so only the page's own origin is accepted.
+  const isOwnBlob = (raw) => typeof raw === "string" && raw.startsWith(`blob:${location.origin}/`);
+
   function toAbsolute(raw) {
     if (!raw) return null;
+    if (adapter.allowBlob && isOwnBlob(raw)) return raw;
     try {
       const u = new URL(String(raw).trim(), document.baseURI);
       if (u.protocol !== "https:") return null; // skip data:, blob:, http:
@@ -85,7 +92,22 @@
     }
   }
 
-  function add(raw, width, height, alt, kind, thumbRaw) {
+  // The popup cannot open the page's blob: URLs, so blob items carry a small data: preview.
+  function thumbFromImg(img) {
+    try {
+      const w = 240;
+      const h = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL("image/jpeg", 0.6);
+    } catch {
+      return null;
+    }
+  }
+
+  function add(raw, width, height, alt, kind, thumbRaw, imgEl) {
     if (state.items.size >= MAX_ITEMS) return;
     if (width < MIN_WIDTH) return;
     const url = toAbsolute(raw);
@@ -105,9 +127,10 @@
       w: Math.round(width),
       h: Math.round(height),
       alt: (alt || "").trim().slice(0, 80),
-      kind,
+      kind: url.startsWith("blob:") ? "blob" : kind,
     };
     if (thumb) item.thumb = thumb;
+    if (item.kind === "blob" && imgEl) item.thumb = thumbFromImg(imgEl) || undefined;
     state.items.set(url, item);
   }
 
@@ -119,7 +142,7 @@
     const excluded = (el) => adapter.exclude && el.closest(adapter.exclude);
 
     // <img> (including the one the browser picks from <picture>)
-    root.querySelectorAll("img").forEach((img) => {
+    root.querySelectorAll(adapter.imgSelector || "img").forEach((img) => {
       if (excluded(img)) return;
       const rect = img.getBoundingClientRect();
       const loaded = img.complete && img.naturalWidth >= 50;
@@ -134,9 +157,12 @@
         Math.max(img.naturalHeight, rect.height),
         img.alt,
         "img",
-        loaded ? img.currentSrc || img.src : null
+        loaded ? img.currentSrc || img.src : null,
+        loaded ? img : null
       );
     });
+
+    if (adapter.imgSelector) return; // this adapter lists its page images explicitly
 
     // background-image
     root.querySelectorAll("div, figure, a, span, li, section").forEach((el) => {
@@ -221,18 +247,36 @@
     emit(false);
   }
 
-  const snapshot = () => ({
+  // `after`: how many items the popup already has, so only new ones are sent
+  // (blob items carry a preview, which would make every snapshot large).
+  const snapshot = (after = 0) => ({
     scanning: state.scanning,
     count: state.items.size,
-    items: [...state.items.values()],
+    items: [...state.items.values()].slice(after),
   });
+
+  // Read the bytes of an in-page blob: image. Base64 because extension messages are JSON.
+  async function readBlob(url) {
+    if (!adapter.allowBlob || !isOwnBlob(url)) throw new Error("blob not allowed here");
+    const blob = await (await fetch(url)).blob();
+    const b64 = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(",")[1] || "");
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+    return { type: blob.type, b64 };
+  }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.target !== "content") return;
     switch (msg.type) {
       case "GET_STATE":
-        sendResponse(snapshot());
+        sendResponse(snapshot(msg.after || 0));
         break;
+      case "READ_BLOB":
+        readBlob(msg.url).then(sendResponse, (e) => sendResponse({ error: String(e?.message || e) }));
+        return true; // async response
       case "SCAN":
         if (!state.scanning) {
           state.items.clear();

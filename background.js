@@ -92,6 +92,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               items: msg.items,
               site: msg.site || "screens",
               batchSize: msg.batchSize || 50,
+              tabId: msg.tabId,
               concurrency: 4,
             },
           });
@@ -99,6 +100,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         } catch (e) {
           await updateJob((j) => ({ ...j, status: "error", error: String(e) }));
           sendResponse({ error: "Could not start the download." });
+        }
+        return;
+      }
+
+      // Offscreen cannot open the page's blob: URLs, so the content script reads them and we relay.
+      case "READ_BLOB": {
+        try {
+          sendResponse(await chrome.tabs.sendMessage(msg.tabId, { target: "content", type: "READ_BLOB", url: msg.url }));
+        } catch {
+          sendResponse({ error: "page not available (keep the tab open while downloading)" });
         }
         return;
       }

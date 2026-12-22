@@ -48,7 +48,7 @@ const slug = (s) =>
     .slice(0, 40);
 
 function makeName(item, ext, pad) {
-  let base = slug(item.alt || "");
+  let base = item.kind === "blob" ? "page" : slug(item.alt || "");
   if (!base) {
     try {
       const last = decodeURIComponent(new URL(item.url).pathname.split("/").pop() || "");
@@ -101,6 +101,22 @@ async function fetchImage(url, signal) {
   throw lastErr;
 }
 
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// blob: images live in the page, so they come through the background from the content script.
+async function fetchBlob(item, tabId, signal) {
+  const res = await chrome.runtime.sendMessage({ target: "background", type: "READ_BLOB", tabId, url: item.url });
+  if (signal.aborted) throw new Error("cancelled");
+  if (!res || res.error) throw new Error(res?.error || "no response from the page");
+  const type = (res.type || "").split(";")[0].trim().toLowerCase();
+  return { data: b64ToBytes(res.b64), ext: extFrom(type, item.url) };
+}
+
 // ---------- Job ----------
 async function run(job) {
   abort = new AbortController();
@@ -125,7 +141,8 @@ async function run(job) {
         job.concurrency,
         async (item) => {
           try {
-            const { data, ext } = await fetchImage(item.url, signal);
+            const { data, ext } =
+              item.kind === "blob" ? await fetchBlob(item, job.tabId, signal) : await fetchImage(item.url, signal);
             files[makeName(item, ext, pad)] = [data, { level: 0 }]; // images are already compressed
           } catch (e) {
             if (!signal.aborted) failures.push({ url: item.url, error: String(e.message || e) });
